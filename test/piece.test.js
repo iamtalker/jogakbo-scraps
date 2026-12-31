@@ -1,0 +1,13 @@
+const test = require('node:test'), assert = require('node:assert'), P = require('../piece.js');
+const E = 1e-6, near = (a, b) => Math.abs(a - b) < E;
+const scraps = (seed, n) => { const r = P.rng(seed); return Array.from({ length: n }, () => [Math.round(50 + r() * 200), Math.round(40 + r() * 140)]); };
+const all = []; for (let s = 1; s <= 24; s++) for (const square of [true, false]) { const c = scraps(s, 4 + s % 15); all.push([c, square, P.make(c, { square, seed: s, tries: 60 })]); }
+test('조각이 겹치지 않고 보를 빈틈없이 덮는다', () => { for (const [, , m] of all) { let a = 0; for (const p of m.ps) { a += p.w * p.h; assert(p.x > -E && p.y > -E && p.x + p.w < m.w + E && p.y + p.h < m.h + E); } assert(Math.abs(a - m.w * m.h) < 0.01);
+  m.ps.forEach((p, i) => m.ps.slice(i + 1).forEach(q => assert(p.x + p.w <= q.x + E || q.x + q.w <= p.x + E || p.y + p.h <= q.y + E || q.y + q.h <= p.y + E))); } });
+test('자를 크기가 가진 천보다 크지 않고, 천 하나를 한 번만 쓴다', () => { for (const [c, , m] of all) { assert.equal(new Set(m.ps.map(p => p.id)).size, m.ps.length); for (const k of m.cut) { assert(k.w <= c[k.id][0] + E && k.h <= c[k.id][1] + E); assert(Math.min(k.w, k.h) >= 15 + 14 - E); } assert.equal(m.left.length + m.ps.length, c.length); } });
+test('적힌 차례대로 이으면 언제나 곧은 솔기 하나다', () => { for (const [, , m] of all) { const box = ids => { const q = m.ps.filter(p => ids.includes(p.id)), x = Math.min(...q.map(p => p.x)), y = Math.min(...q.map(p => p.y)), X = Math.max(...q.map(p => p.x + p.w)), Y = Math.max(...q.map(p => p.y + p.h)); assert(Math.abs(q.reduce((s, p) => s + p.w * p.h, 0) - (X - x) * (Y - y)) < 0.01, '네모가 아님'); return [x, y, X, Y]; };
+  const made = new Set(m.ps.map(p => String(p.id))); for (const [a, b] of m.st) { const key = v => v.slice().sort((x, y) => x - y).join(); assert(made.has(key(a)) && made.has(key(b)), '아직 만들지 않은 덩이'); made.delete(key(a)); made.delete(key(b)); made.add(key(a.concat(b)));
+    const p = box(a), q = box(b), side = (near(p[2], q[0]) || near(q[2], p[0])) && near(p[1], q[1]) && near(p[3], q[3]), up = (near(p[3], q[1]) || near(q[3], p[1])) && near(p[0], q[0]) && near(p[2], q[2]); assert(side || up); } assert.equal(made.size, 1); assert.equal(m.st.length, m.ps.length - 1); } });
+test('정사각형을 고르면 정사각형이다', () => { for (const [, s, m] of all) if (s) assert(near(m.w, m.h)); });
+test('같은 천 네 장이면 버리는 것이 없다', () => { const m = P.make([[114, 114], [114, 114], [114, 114], [114, 114]]); assert(near(m.use, 1)); assert(near(m.w, 200)); });
+if (process.argv[2] === 'show') for (const n of [6, 10, 14, 20]) { const t = Date.now(), v = []; for (let s = 1; s <= 6; s++) { const m = P.make(scraps(s + 50, n), { seed: 1 }); v.push(Math.round(m.use * 100) + '%/' + m.ps.length); } console.log(n, v.join(' '), Math.round((Date.now() - t) / 6) + 'ms'); }
